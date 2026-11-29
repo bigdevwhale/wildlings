@@ -201,7 +201,7 @@ class Painter(private val ctx: Context, private val d: Data, private val hideSum
         c.text(h.name.uppercase(), W / 2f, y, 52f, ink, pixel, Paint.Align.CENTER); y += 60f
         c.text(h.label(), W / 2f, y, 42f, moss, bold, Paint.Align.CENTER); y += 70f
         val big = if (h.bad) { val n = Engine.streak(h, d.marks, d.today); if (n <= 0) tr("первый день", "day one") else count(n.toInt(), "день", "дня", "дней", "day", "days") + tr(" без", " clean") }
-            else tr("${Engine.dones(h, d.marks).size} раз · ${Engine.weeksInRow(h, d.marks, d.today)} нед. подряд", "${Engine.dones(h, d.marks).size} times · ${Engine.weeksInRow(h, d.marks, d.today)} wks in a row")
+            else app.wildling.domain.Plan.run(h, d.marks, d.today).second.let { r -> tr("${Engine.dones(h, d.marks).size} раз · $r подряд", "${Engine.dones(h, d.marks).size} times · $r in a row") }
         c.text(big, W / 2f, y, 40f, ink, pixel, Paint.Align.CENTER); y += 56f
         c.text(Stages.name(st, h.bad), W / 2f, y, 36f, gold, bold, Paint.Align.CENTER)
         c.lane(h, y + 100f)

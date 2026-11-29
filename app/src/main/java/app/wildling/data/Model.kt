@@ -37,6 +37,12 @@ data class Habit(
     @ColumnInfo(defaultValue = "0") val goal: Int = 0,
     @ColumnInfo(defaultValue = "") val unit: String = "",   // what is counted, as said after a number: «стаканов», «слов»
     @ColumnInfo(defaultValue = "0") val weekly: Boolean = false,
+    /** A good habit's plan other than days a week (#14): set weekdays (bit 0 Monday), once in so many days, or so many times a month. */
+    @ColumnInfo(defaultValue = "0") val days: Int = 0,
+    @ColumnInfo(defaultValue = "0") val every: Int = 0,
+    @ColumnInfo(defaultValue = "0") val perMonth: Int = 0,
+    /** A bad habit's slips allowed a month (#13): they cost nothing and keep the run going. */
+    @ColumnInfo(defaultValue = "0") val allowed: Int = 0,
 ) {
     /** Counted in amounts rather than ticked. */
     val counts get() = !bad && goal > 0
@@ -115,8 +121,8 @@ interface Wild {
     @Insert suspend fun insertNotes(l: List<Note>)
 }
 
-@Database(entities = [Habit::class, Mark::class, Urge::class, Note::class], version = 2, exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)])
+@Database(entities = [Habit::class, Mark::class, Urge::class, Note::class], version = 3, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Wild
 

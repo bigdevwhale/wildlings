@@ -222,8 +222,8 @@ private fun Lane(h: Habit, d: Data, nav: Nav) {
             fmt(Engine.slips(h, d.marks).size) to tr("срывов", "slips"),
             d.urges.filter { it.habitId == h.id }.let { u -> "${u.count { it.held }}/${u.size}" } to tr("тяг", "cravings"),
         ) else listOf(
-            Engine.weekText(h, d.marks, d.today) to tr("неделя", "week"),
-            fmt(Engine.weeksInRow(h, d.marks, d.today)) to tr("нед. подряд", "wks in row"),
+            (if (h.counts) Engine.weekText(h, d.marks, d.today) else app.wildling.domain.Plan.short(h, d.marks, d.today)) to (if (h.counts || app.wildling.domain.Plan.mode(h) == app.wildling.domain.Mode.WEEK) tr("неделя", "week") else app.wildling.domain.Plan.label(h)),
+            app.wildling.domain.Plan.run(h, d.marks, d.today).second to tr("подряд", "in a row"),
             fmt(Engine.dones(h, d.marks).size) to tr("всего", "in all"),
             "${rate(h, d)}%" to tr("по плану", "on plan"),
         )
@@ -238,7 +238,7 @@ private fun rate(h: Habit, d: Data): Int {
     val weeks = ((d.today - h.since + 1) / 7.0).coerceAtLeast(1.0)
     // so much a week: how much of the weeks' amounts was done
     if (h.counts && h.weekly) return (Engine.amount(h, d.marks, h.since, d.today) / (weeks * h.goal) * 100).roundToInt().coerceAtMost(100)
-    return (Engine.dones(h, d.marks).size / (weeks * h.perWeek) * 100).roundToInt().coerceAtMost(100)
+    return (Engine.dones(h, d.marks).size / (weeks * app.wildling.domain.Plan.perWeek(h)) * 100).roundToInt().coerceAtMost(100)
 }
 
 // ---------------- rhythm ----------------
@@ -293,7 +293,7 @@ private fun Rhythm(d: Data) {
         Head(tr("Полезные дела по неделям", "Good deeds by week"), "heart")
         Column(Modifier.fillMaxWidth().card().padding(12.dp)) {
             Bars(weeks.map { w -> "${LocalDate.ofEpochDay(w).dayOfMonth}" to doneIn(d, Span(w, w + 6)).toDouble() }, color = C.gold, hi = 11, h = 110.dp, fmtv = { fmt(it.toInt()) })
-            val plan = d.good.sumOf { it.perWeek }
+            val plan = d.good.sumOf { app.wildling.domain.Plan.perWeek(it) }.roundToInt()
             Says(tr("План – $plan в неделю. На этой неделе: ${doneIn(d, Span(weeks.last(), weeks.last() + 6))}.", "The plan is $plan a week. This week: ${doneIn(d, Span(weeks.last(), weeks.last() + 6))}."))
         }
     }

@@ -90,15 +90,28 @@ class Draft(h: Habit?, bad0: Boolean, kind0: String, today: Long, val taken: Set
     var goal by mutableStateOf(h?.goal?.takeIf { it > 0 }?.toString() ?: "")
     var unit by mutableStateOf(h?.unit ?: "")
     var weekly by mutableStateOf(h?.weekly ?: false)
+    /** How often (#14): days a week, set weekdays, once in so many days, so many a month. */
+    var mode by mutableStateOf(h?.let { app.wildling.domain.Plan.mode(it) } ?: app.wildling.domain.Mode.WEEK)
+    var days by mutableIntStateOf(h?.days?.takeIf { it != 0 } ?: 0b0010101)
+    var every by mutableIntStateOf(h?.every?.takeIf { it > 0 } ?: 3)
+    var perMonth by mutableIntStateOf(h?.perMonth?.takeIf { it > 0 } ?: 8)
+    /** A bad habit: slips allowed a month (#13). */
+    var allowed by mutableIntStateOf(h?.allowed ?: 0)
     val own get() = Kinds.of(kind).own
-    /** A counted habit needs its amount. */
-    val goalOk get() = bad || !counts || (goal.toIntOrNull() ?: 0) > 0
+    /** A counted habit needs its amount; set weekdays need at least one. */
+    val goalOk get() = bad || ((!counts || (goal.toIntOrNull() ?: 0) > 0) && (mode != app.wildling.domain.Mode.DAYS || (counts && weekly) || days and 0x7F != 0))
+    /** The plan other than days a week, when one is chosen. */
+    val planned get() = !bad && !(counts && weekly)
 }
 
 fun Draft.toHabit(old: Habit?, today: Long, fallbackName: String) = (old ?: Habit(kind = kind, bad = bad, title = "", name = "", since = today)).copy(
     kind = kind, bad = bad, title = title.trim(), name = name.trim().ifEmpty { fallbackName }, since = today - ago,
     cost = if (bad) parseMoney(cost) ?: 0 else 0, minutes = if (bad) minutes.toIntOrNull() ?: 0 else 0, perWeek = if (!bad && counts && weekly) 7 else perWeek, why = why.trim(),
-    goal = if (!bad && counts) goal.toIntOrNull() ?: 0 else 0, unit = if (!bad && counts) unit.trim() else "", weekly = !bad && counts && weekly)
+    goal = if (!bad && counts) goal.toIntOrNull() ?: 0 else 0, unit = if (!bad && counts) unit.trim() else "", weekly = !bad && counts && weekly,
+    days = if (planned && mode == app.wildling.domain.Mode.DAYS) days and 0x7F else 0,
+    every = if (planned && mode == app.wildling.domain.Mode.EVERY) every else 0,
+    perMonth = if (planned && mode == app.wildling.domain.Mode.MONTH) perMonth else 0,
+    allowed = if (bad) allowed else 0)
 
 private enum class Step { TYPE, CREATURE, NAMES, WHEN, WHY }
 
@@ -255,6 +268,14 @@ private fun ColumnScope.WhenStep(f: Draft, today: Long) {
             Creature(f.kind, app.wildling.ui.art.frameOf(st), 90.dp, look = if (st == 0) Look.SHADOW else if (st == 1) Look.DIM else Look.FULL)
             Text(tr("Начнёт отсюда: ", "Starts here: ") + app.wildling.domain.Stages.name(st, true).lowercase(), style = T.smallB, modifier = Modifier.padding(start = 10.dp, bottom = 16.dp))
         }
+        // a few slips a month allowed (#13): a fries day now and then that neither costs nor breaks the run
+        Text(tr("Можно иногда?", "Now and then allowed?"), style = T.bodyB, modifier = Modifier.padding(top = 10.dp))
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 1, 2, 3, 4).forEach { n -> Chip(if (n == 0) tr("Нет", "No") else "$n", f.allowed == n) { f.allowed = n } }
+        }
+        Text(if (f.allowed == 0) tr("Каждый срыв отодвигает зверя.", "Every slip moves the beast back.")
+            else tr("${f.allowed} ${app.wildling.domain.plural(f.allowed.toLong(), "раз", "раза", "раз")} в месяц можно без потерь: зверь не отступит, серия не прервётся.",
+                "${f.allowed} a month with no loss: the beast won't step back, the run goes on."), style = T.tiny, modifier = Modifier.padding(top = 4.dp))
     } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         StepTitle(tr("Как отмечать?", "How to keep track?"), tr("Пугливому зверьку важна не идеальность, а регулярность. Лучше честные три, чем недостижимые семь.",
             "A shy creature cares about rhythm, not perfection. An honest three beats an impossible seven."))
@@ -278,7 +299,41 @@ private fun ColumnScope.WhenStep(f: Draft, today: Long) {
             else tr("День засчитается, когда наберётся цель. Например, 5 стаканов воды в день.", "A day counts once the goal is reached. E.g. 5 glasses of water a day."),
                 style = T.tiny, modifier = Modifier.padding(top = 8.dp))
         }
-        if (!f.counts || !f.weekly) Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        if (f.planned) {
+            Text(tr("Как часто?", "How often?"), style = T.bodyB, modifier = Modifier.padding(top = 18.dp))
+            androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(app.wildling.domain.Mode.WEEK to tr("Дней в неделю", "Days a week"), app.wildling.domain.Mode.DAYS to tr("По дням недели", "On set days"),
+                    app.wildling.domain.Mode.EVERY to tr("Раз в N дней", "Every N days"), app.wildling.domain.Mode.MONTH to tr("В месяц", "A month")).forEach { (m, l) ->
+                    Chip(l, f.mode == m, color = C.gold) { f.mode = m }
+                }
+            }
+        }
+        if (f.planned && f.mode == app.wildling.domain.Mode.DAYS) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                (0..6).forEach { i ->
+                    val on = (f.days shr i) and 1 == 1
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) C.gold else C.track).clickable { f.days = f.days xor (1 shl i) }, contentAlignment = Alignment.Center) {
+                        Text(app.wildling.domain.dayShort(i), style = T.smallB.copy(color = if (on) Color.White else C.mute))
+                    }
+                }
+            }
+            Text(if (f.days and 0x7F == 0) tr("Выбери хотя бы один день.", "Pick at least one day.") else tr("Пропуск считается только в выбранный день.", "Only a set day missed counts."),
+                style = T.tiny.copy(color = if (f.days and 0x7F == 0) C.bad else C.mute), modifier = Modifier.padding(top = 8.dp))
+        }
+        if (f.planned && (f.mode == app.wildling.domain.Mode.EVERY || f.mode == app.wildling.domain.Mode.MONTH)) {
+            val every = f.mode == app.wildling.domain.Mode.EVERY
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp).card().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ghost("−", small = true) { if (every) f.every = (f.every - 1).coerceAtLeast(2) else f.perMonth = (f.perMonth - 1).coerceAtLeast(1) }
+                Text(if (every) tr("Раз в ${f.every} ${app.wildling.domain.plural(f.every.toLong(), "день", "дня", "дней")}", "Once every ${f.every} days")
+                    else tr("${f.perMonth} ${app.wildling.domain.plural(f.perMonth.toLong(), "раз", "раза", "раз")} в месяц", "${f.perMonth} times a month"),
+                    style = T.h3, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                Ghost("+", small = true) { if (every) f.every = (f.every + 1).coerceAtMost(60) else f.perMonth = (f.perMonth + 1).coerceAtMost(31) }
+            }
+            Text(if (every) tr("Срок отсчитывается от последнего раза: сделал – следующий через ${f.every} ${app.wildling.domain.plural(f.every.toLong(), "день", "дня", "дней")}. Пропуск – только если срок вышел.",
+                "The clock runs from the last time: done, and the next is due in ${f.every} days. Only a run-over counts as missed.")
+                else tr("Как получится по дням: важно набрать за месяц.", "Any days you like: what counts is the month's total."), style = T.tiny, modifier = Modifier.padding(top = 8.dp))
+        }
+        if ((!f.counts || !f.weekly) && (!f.planned || f.mode == app.wildling.domain.Mode.WEEK)) Row(Modifier.fillMaxWidth().padding(top = 22.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             (1..7).forEach { n ->
                 val on = n <= f.perWeek
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { f.perWeek = n }.padding(4.dp)) {
@@ -288,7 +343,7 @@ private fun ColumnScope.WhenStep(f: Draft, today: Long) {
                 }
             }
         }
-        if (!f.counts || !f.weekly) Text(when (f.perWeek) { 7 -> tr("Каждый день", "Every day"); 1 -> tr("Раз в неделю", "Once a week"); else -> tr("${f.perWeek} ${app.wildling.domain.plural(f.perWeek.toLong(), "раз", "раза", "раз")} в неделю", "${f.perWeek} times a week") },
+        if ((!f.counts || !f.weekly) && (!f.planned || f.mode == app.wildling.domain.Mode.WEEK)) Text(when (f.perWeek) { 7 -> tr("Каждый день", "Every day"); 1 -> tr("Раз в неделю", "Once a week"); else -> tr("${f.perWeek} ${app.wildling.domain.plural(f.perWeek.toLong(), "раз", "раза", "раз")} в неделю", "${f.perWeek} times a week") },
             style = T.h3, modifier = Modifier.padding(top = 16.dp))
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.Bottom) {
             Creature(f.kind, 0, 90.dp)

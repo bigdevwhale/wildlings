@@ -84,9 +84,10 @@ fun days(n: Long) = if (n <= 0) tr("первый день", "day one") else coun
 /** The line under a habit: how long, or how often this week; and where its creature is. */
 fun subline(h: Habit, d: Data): String {
     val st = Stages.name(d.trust[h.id]?.stage ?: 0, h.bad)
-    return if (h.bad) tr("${days(Engine.streak(h, d.marks, d.today)).replaceFirstChar { it.uppercase() }} без · $st", "${days(Engine.streak(h, d.marks, d.today)).replaceFirstChar { it.uppercase() }} clean · $st")
+    return if (h.bad) tr("${days(Engine.streak(h, d.marks, d.today)).replaceFirstChar { it.uppercase() }} без · $st", "${days(Engine.streak(h, d.marks, d.today)).replaceFirstChar { it.uppercase() }} clean · $st") +
+        (app.wildling.domain.Plan.freeLine(h, d.marks, d.today)?.let { " · $it" } ?: "")
     else if (h.counts && h.weekly) Engine.weekText(h, d.marks, d.today).split('/').let { (a, g) -> tr("$a из ${h.ofUnit(g)} за неделю · $st", "$a of ${h.ofUnit(g)} this week · $st") }
-    else tr("${Engine.thisWeek(h, d.marks, d.today)} из ${h.perWeek} на неделе · $st", "${Engine.thisWeek(h, d.marks, d.today)} of ${h.perWeek} this week · $st")
+    else app.wildling.domain.Plan.line(h, d.marks, d.today) + " · $st"
 }
 
 @Composable
@@ -180,7 +181,7 @@ private fun HabitRow(h: Habit, d: Data, nav: Nav, onSlip: () -> Unit, onLog: () 
                 h.bad -> tr0?.progress ?: 0f
                 h.counts && h.weekly -> app.wildling.domain.weekStart(d.today).let { Engine.amount(h, d.marks, it, it + 6) } / h.goal.toFloat()
                 h.counts -> Engine.amount(h, d.marks, d.today) / h.goal.toFloat()
-                else -> Engine.thisWeek(h, d.marks, d.today) / h.perWeek.coerceIn(1, 7).toFloat()
+                else -> app.wildling.domain.Plan.bar(h, d.marks, d.today)
             }
             Meter(bar.coerceIn(0f, 1f), Modifier.padding(top = 6.dp), color = edge, h = 4.dp)
         }
@@ -203,7 +204,8 @@ private fun HabitRow(h: Habit, d: Data, nav: Nav, onSlip: () -> Unit, onLog: () 
                     if (today > 0) Text(fmt(today), style = T.smallB.copy(color = if (on) Color.White else C.ink), maxLines = 1)
                     else Text("+", style = T.h3.copy(color = C.mute))
                 }
-                Text(if (h.weekly) Engine.weekText(h, d.marks, d.today) else "$today/${h.goal}", style = T.tiny, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+                Text(if (h.weekly) Engine.weekText(h, d.marks, d.today).let { w -> if (Engine.amount(h, d.marks, app.wildling.domain.weekStart(d.today), app.wildling.domain.weekStart(d.today) + 6) > h.goal) "$w★" else w }
+                    else "$today/${h.goal}" + if (today > h.goal) "★" else "", style = T.tiny.copy(color = if (today > h.goal) C.gold else C.mute), modifier = Modifier.padding(top = 2.dp), maxLines = 1)
             }
         } else {
             val on = d.done(h)
@@ -211,7 +213,9 @@ private fun HabitRow(h: Habit, d: Data, nav: Nav, onSlip: () -> Unit, onLog: () 
                 Box(Modifier.size(42.dp).clip(CircleShape).background(if (on) C.gold else Color.Transparent).border(2.dp, if (on) C.gold else C.line, CircleShape)
                     .clickable { c.write { val now = toggleDone(h, d.today); if (now) say(tr("${d.byId[h.id]?.name} подходит ближе", "${d.byId[h.id]?.name} comes closer")) } },
                     contentAlignment = Alignment.Center) { if (on) Icon(Icons.CHECK, Color.White, 22.dp) else app.wildling.ui.art.Ico("heart", 22.dp, dim = true) }
-                Text("${Engine.thisWeek(h, d.marks, d.today)}/${h.perWeek}", style = T.tiny, modifier = Modifier.padding(top = 2.dp))
+                // the plan so far; past it, a star (#11)
+                val s = app.wildling.domain.Plan.short(h, d.marks, d.today)
+                Text(s, style = T.tiny.copy(color = if (s.endsWith("★")) C.gold else C.mute), modifier = Modifier.padding(top = 2.dp), maxLines = 1)
             }
         }
     }
@@ -306,7 +310,10 @@ private fun SlipSheet(h: Habit, d: Data, onDone: () -> Unit) {
                 Text(h.name, style = T.small)
             }
         }
-        Text(tr("Отметим и пойдём дальше. ${h.name} отступит на шаг, но пройденный путь никуда не денется – это не обнуление.",
+        val left = app.wildling.domain.Plan.freeLeft(h, d.marks, d.today)
+        if (left > 0) Text(tr("Это в пределах разрешённого: ${h.name} не отступит и серия не прервётся. ${app.wildling.domain.Plan.inMonth(d.today).replaceFirstChar { it.uppercase() }} после этого останется ${left - 1}.",
+            "It's within the allowance: ${h.name} won't step back and the run goes on. ${left - 1} left ${app.wildling.domain.Plan.inMonth(d.today)} after this."), style = T.body, modifier = Modifier.padding(top = 8.dp))
+        else Text(tr("Отметим и пойдём дальше. ${h.name} отступит на шаг, но пройденный путь никуда не денется – это не обнуление.",
             "We'll mark it and move on. ${h.name} steps back a little, but the way you've come stays – this isn't a reset."), style = T.body, modifier = Modifier.padding(top = 8.dp))
         Text(tr("Если хочется – запиши в дневник, как это было. Это поможет в следующий раз.", "If you like, write down how it went. It helps next time."),
             style = T.small, modifier = Modifier.padding(top = 8.dp))

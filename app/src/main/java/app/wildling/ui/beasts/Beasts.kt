@@ -233,13 +233,15 @@ fun HabitPage(id: Long, d: Data, nav: Nav) {
         } else {
             app.wildling.ui.components.PixTiles(listOf(
                 if (h.counts && !h.weekly) Triple("${Engine.amount(h, d.marks, d.today)}/${h.goal}", tr("${h.unit} сегодня".trim(), "${h.unit} today".trim()), "star")
-                else Triple(Engine.weekText(h, d.marks, d.today), if (h.counts) tr("${h.unit} за неделю".trim(), "${h.unit} this week".trim()) else tr("на этой неделе", "this week"), "star"),
-                Triple(count(Engine.weeksInRow(h, d.marks, d.today), "нед.", "нед.", "нед.", "wk", "wks"), tr("подряд по плану", "in a row on plan"), "candle"),
+                else if (h.counts) Triple(Engine.weekText(h, d.marks, d.today), tr("${h.unit} за неделю".trim(), "${h.unit} this week".trim()), "star")
+                else Triple(app.wildling.domain.Plan.short(h, d.marks, d.today), app.wildling.domain.Plan.label(h), "star"),
+                Triple(app.wildling.domain.Plan.run(h, d.marks, d.today).second, tr("подряд по плану", "in a row on plan"), "candle"),
                 if (h.counts) Triple(fmt(Engine.amount(h, d.marks, h.since, d.today)), tr("${h.unit} всего".trim(), "${h.unit} in all".trim()), "heart")
                 else Triple(fmt(Engine.dones(h, d.marks).size), tr("раз всего", "times in all"), "heart"),
                 Triple(app.wildling.domain.fmtDayShort(h.since), tr("начало", "started"), "sign"),
             ))
         }
+        if (h.bad) app.wildling.domain.Plan.freeLine(h, d.marks, d.today)?.let { Text(tr("Разрешено ${h.allowed} в месяц · ", "${h.allowed} a month allowed · ") + it, style = T.small, modifier = Modifier.padding(top = 6.dp)) }
         Section(tr("Две недели", "Two weeks"))
         Fortnight(h, d) { logDay = it }
         if (!h.bad) Holiday(h, d)
@@ -308,16 +310,16 @@ private fun Poses(kind: String, best: Int, stage: Int, shiny: Boolean, all: Bool
     }
 }
 
-/** The last fourteen days: tap a day to mark or unmark it. */
+/** Last week and this one, Monday to Sunday (#12): tap a day to mark or unmark it; the days still to come wait. */
 @Composable
 private fun Fortnight(h: Habit, d: Data, onLog: (Long) -> Unit) {
     val c = LocalContext.current.container
+    val mon = app.wildling.domain.weekStart(d.today)
     Column(Modifier.fillMaxWidth().card(18.dp).padding(12.dp)) {
-        listOf(13L downTo 7L, 6L downTo 0L).forEach { span ->
+        listOf(mon - 7..mon - 1, mon..mon + 6).forEach { span ->
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                span.forEach { back ->
-                    val day = d.today - back
-                    val before = day < h.since
+                span.forEach { day ->
+                    val before = day < h.since || day > d.today
                     val on = if (h.bad) d.slipped(h, day) else d.done(h, day)
                     val col = when { before -> C.track; h.bad && on -> C.bad; h.bad -> C.acc; on -> C.gold; else -> C.track }
                     Column(Modifier.weight(1f).aspectRatio(.8f).clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = if (before) .5f else if (on || h.bad) .85f else 1f))

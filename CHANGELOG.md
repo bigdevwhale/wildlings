@@ -6,6 +6,25 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.5.0] - 2026-11-29
+
+### Added
+- **Any plan for a good habit (#14):** «How often?» now offers days a week (as before), set days of the week (only a set day missed counts), once in so many days (the clock runs from the last time, and only a run-over counts as missed), or so many times a month. The habit says when it's next due and how long it has kept to its plan.
+- **Slips allowed a month (#13):** a bad habit can allow one to four slips a month that cost nothing: the beast doesn't step back and the run goes on. The card shows how many are left this month.
+- **Over the plan (#11):** done more than planned is marked with a star («6/5★») and brings a little more trust.
+
+### Changed
+- **The two weeks (#12, #10)** are last week and this one, Monday to Sunday; the days still to come wait pale.
+
+### Fixed
+- Days off on holiday were lost when a copy was read back from a file.
+
+<!-- tg
+Полезной привычке можно задать любую периодичность: дни в неделю, конкретные дни недели, раз в N дней или N раз в месяц
+У вредной привычки можно разрешить 1–4 срыва в месяц без потерь – серия не прервётся
+Перевыполнение отмечается звёздочкой, а «Две недели» теперь начинаются с понедельника
+-->
+
 ## [1.4.2] - 2026-11-29
 
 ### Fixed

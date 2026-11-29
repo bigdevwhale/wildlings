@@ -52,6 +52,8 @@ class RenderScreens {
         rule.setContent { WildTheme(dark) { key(i) { if (i == -2) Onboarding() else { val s by c.settings.settings.collectAsState(null); s?.let { st -> if (i >= 0 && st.onboarded) Root(st) } } } } }
         rule.runOnUiThread { i = -2 }; shot("0-onboarding")
         runBlocking { DemoSeed.seedIfEmpty(c) }
+        // the plans of 1.5 (#13, #14): two slips a month allowed for the first beast, the last creature once in three days
+        runBlocking { val l = c.dao.habitList(); c.dao.update(l.first { it.bad }.copy(allowed = 2)); c.dao.update(l.last { !it.bad && !it.counts }.copy(every = 3)) }
         runBlocking { c.settings.update { it.copy(seen = it.seen + listOf("i.journal", "i.beasts", "i.stats", "i.habit", "i.shop")) } }
         Money.set(runBlocking { c.settings.now().currency })
         val h = runBlocking { c.dao.habitList() }

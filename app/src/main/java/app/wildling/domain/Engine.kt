@@ -30,8 +30,11 @@ object Engine {
         var p = 0.0; var best = 0
         if (h.bad) {
             val slips = mine.filter { it.kind == Mark.SLIP }.map { it.day }.toSet()
+            // a slip within the month's allowance (#13) costs nothing, though the day isn't a clean one
+            val free = Plan.free(h, marks)
             for (d in h.since..today) {
-                if (d in slips) p = max(0.0, p * SLIP_KEEP - SLIP_COST)
+                if (d in free) Unit
+                else if (d in slips) p = max(0.0, p * SLIP_KEEP - SLIP_COST)
                 else if (d < today) p += 1.0
                 p += .5 * minOf(2, held[d] ?: 0)
                 hist += d to p; best = max(best, Stages.of(p))
@@ -51,6 +54,9 @@ object Engine {
                 if (weekStart(d) + 6 == d && weekStart(d) != firstWeek && d < today && sum < goal / 2 && !restWeek(rest, weekStart(d))) p *= WEEK_KEEP
                 hist += d to p; best = max(best, Stages.of(p))
             }
+        } else if (Plan.mode(h) != Mode.WEEK) {
+            // set weekdays, an interval or so many a month (#14)
+            p = Plan.trust(h, marks, held, today) { d, v -> hist += d to v; best = max(best, Stages.of(v)) }
         } else {
             val done = mine.filter { it.kind == Mark.DONE }.map { it.day }.toSet()
             val rest = rests(h, marks)
@@ -73,6 +79,8 @@ object Engine {
     // ---------- streaks and sums ----------
 
     fun slips(h: Habit, marks: List<Mark>) = marks.filter { it.habitId == h.id && it.kind == Mark.SLIP }.map { it.day }.toSortedSet()
+    /** The slips that break a run: all but those within the month's allowance (#13). */
+    fun breaks(h: Habit, marks: List<Mark>) = slips(h, marks).also { it.removeAll(Plan.free(h, marks)) }
     /** Days off of a good habit (#3): a holiday, an illness. */
     fun rests(h: Habit, marks: List<Mark>) = marks.filter { it.habitId == h.id && it.kind == Mark.REST }.map { it.day }.toSortedSet()
     /** A week mostly off: it neither costs trust nor breaks the run of weeks. */
@@ -83,7 +91,7 @@ object Engine {
 
     /** A bad habit: whole days since the last slip (or the start). */
     fun streak(h: Habit, marks: List<Mark>, today: Long): Long {
-        val last = slips(h, marks).lastOrNull { it <= today }
+        val last = breaks(h, marks).lastOrNull { it <= today }
         // on the day of a slip the run starts again from nought (#6), never below it
         return max(0L, today - max(h.since, if (last != null) last + 1 else h.since))
     }
@@ -91,7 +99,7 @@ object Engine {
     /** The longest clean run of a bad habit, in whole days. */
     fun longest(h: Habit, marks: List<Mark>, today: Long): Long {
         var start = h.since; var best = 0L
-        for (s in slips(h, marks)) { if (s > today) break; best = max(best, s - start); start = s + 1 }
+        for (s in breaks(h, marks)) { if (s > today) break; best = max(best, s - start); start = s + 1 }
         return max(best, today - start)
     }
 
@@ -154,13 +162,13 @@ object Engine {
         val out = LinkedHashMap<String, Long>()
         val bad = habits.filter { it.bad }
         // came back after a slip and held seven whole days more
-        bad.flatMap { h -> val ss = slips(h, marks); ss.mapNotNull { s -> (s + 7).takeIf { it <= today && ss.none { o -> o in s + 1..s + 7 } } } }.minOrNull()?.let { out["ashling"] = it }
+        bad.flatMap { h -> val ss = breaks(h, marks); ss.mapNotNull { s -> (s + 7).takeIf { it <= today && ss.none { o -> o in s + 1..s + 7 } } } }.minOrNull()?.let { out["ashling"] = it }
         // a craving held deep in the night
         urges.filter { it.held && hourOf(it.at).let { hr -> hr >= 23 || hr < 5 } }.minOfOrNull { it.day }?.let { out["wisp"] = it }
         // a hundred days of one bad habit without a slip
         bad.mapNotNull { h ->
             var start = h.since; var hit: Long? = null
-            for (s in slips(h, marks) + (today + 1)) { if (s - start >= 100) { hit = start + 100; break }; start = s + 1 }
+            for (s in breaks(h, marks) + (today + 1)) { if (s - start >= 100) { hit = start + 100; break }; start = s + 1 }
             hit?.takeIf { it <= today }
         }.minOrNull()?.let { out["elder"] = it }
         // ten cravings held
