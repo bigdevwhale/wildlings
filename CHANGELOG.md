@@ -6,6 +6,16 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.6.0] - 2026-12-03
+
+### Added
+- **Within a limit:** a bad habit can be kept within a limit instead of given up – no more than so much a day, a week, or both (a cup of coffee a day; two sweets a day and ten a week). Each time is put in with «+1»; the ring on «Today» turns yellow on the last one allowed and red past it, and the sheet says beforehand what one more would mean. Only a day past the limit is a slip, so the run, the trust and the slips allowed a month work as before. A craving not held by the window counts as one more time.
+
+<!-- tg
+Вредную привычку можно не бросать совсем, а держать в меру: не больше 1 чашки кофе в день или 2 конфет в день и 10 в неделю
+Отмечай каждый раз через «+1»: на последнем разрешённом загорается жёлтый огонёк, а перебор считается срывом
+-->
+
 ## [1.5.0] - 2026-11-29
 
 ### Added

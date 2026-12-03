@@ -10,12 +10,14 @@ import app.wildling.data.Mark
 import app.wildling.data.Note
 import app.wildling.data.SettingsStore
 import app.wildling.data.Urge
+import app.wildling.domain.Cap
 import app.wildling.domain.Engine
 import app.wildling.domain.Kinds
 import app.wildling.domain.Lang
 import app.wildling.domain.Money
 import app.wildling.domain.Shop
 import app.wildling.domain.today
+import app.wildling.domain.weekStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,6 +54,8 @@ class AppContainer(context: Context) {
             dao.update(h)
             // the goal may have changed: the days with amounts are ticked again by the new one
             if (h.counts) dao.markList().filter { it.habitId == h.id && it.kind == Mark.LOG }.forEach { syncDone(h, it.day, it.amount) }
+            // so may the limit: the weeks with times in them are judged again by the new one
+            if (h.capped) dao.markList().filter { it.habitId == h.id && it.kind == Mark.LOG }.map { weekStart(it.day) }.toSet().forEach { syncOver(h, it, null) }
             h.id
         }
     }
@@ -108,10 +112,35 @@ class AppContainer(context: Context) {
         return should
     }
 
-    /** A craving sat through by the window. Not held means the beast was fed today. */
+    /**
+     * A bad habit kept within a limit: how many times on [day] in all (0 clears it). A day past the limit becomes a slip
+     * by itself, and so do the days after it in the week once the week's own limit is gone.
+     */
+    suspend fun tally(h: Habit, day: Long, total: Int) = lock.withLock {
+        dao.unmark(h.id, day, Mark.LOG)
+        if (total > 0) dao.insert(Mark(habitId = h.id, day = day, kind = Mark.LOG, amount = total))
+        syncOver(h, weekStart(day), day)
+    }
+
+    /** Marks the slips of the week from [w] by the limit. A day nothing was put in keeps what it had, unless it is [touched]. */
+    private suspend fun syncOver(h: Habit, w: Long, touched: Long?) {
+        val mine = dao.markList().filter { it.habitId == h.id }
+        val over = Cap.overDays(h, mine, w)
+        val logged = mine.filter { it.kind == Mark.LOG && it.day in w..w + 6 }.map { it.day }.toSet()
+        for (d in w..w + 6) {
+            if (d != touched && d !in logged) continue
+            val had = mine.any { it.day == d && it.kind == Mark.SLIP }
+            if (had && d !in over) dao.unmark(h.id, d, Mark.SLIP)
+            if (!had && d in over) dao.insert(Mark(habitId = h.id, day = d, kind = Mark.SLIP))
+        }
+    }
+
+    /** A craving sat through by the window. Not held means the beast was fed today: one time more of a capped habit. */
     suspend fun urge(u: Urge) {
         lock.withLock { dao.insert(u) }
-        if (!u.held) dao.habitList().firstOrNull { it.id == u.habitId }?.takeIf { it.bad }?.let { slip(it, u.day) }
+        if (!u.held) dao.habitList().firstOrNull { it.id == u.habitId }?.takeIf { it.bad }?.let {
+            if (it.capped) tally(it, u.day, Engine.amount(it, dao.markList(), u.day) + 1) else slip(it, u.day)
+        }
     }
 
     // ---------- notes ----------

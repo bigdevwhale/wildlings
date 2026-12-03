@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.wildling.container
 import app.wildling.data.Habit
+import app.wildling.domain.Cap
 import app.wildling.domain.Days
 import app.wildling.domain.Engine
 import app.wildling.domain.Kinds
@@ -130,7 +131,7 @@ fun HomeScreen(d: Data, nav: Nav) {
                     val holding = d.bad.count { !d.slipped(it) }
                     GroupHead("paw", tr("Дикие · не кормить", "Wild · don't feed"), tr("держатся $holding из ${d.bad.size}", "holding $holding of ${d.bad.size}"), C.acc)
                 }
-                items(d.bad, key = { it.id }) { h -> if (arranging) ArrangeRow(h, d.bad, c) else HabitRow(h, d, nav, onSlip = { slipFor = h }, onLog = {}, onArrange = { arranging = true }) }
+                items(d.bad, key = { it.id }) { h -> if (arranging) ArrangeRow(h, d.bad, c) else HabitRow(h, d, nav, onSlip = { slipFor = h }, onLog = { logFor = h }, onArrange = { arranging = true }) }
             }
             if (d.good.isNotEmpty()) {
                 item(key = "h-good") {
@@ -174,7 +175,9 @@ private fun HabitRow(h: Habit, d: Data, nav: Nav, onSlip: () -> Unit, onLog: () 
         Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp)) {
             Text(h.label(), style = T.bodyB, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val off = if (h.bad) null else Engine.restUntil(h, d.marks, d.today)
-            Text("${h.name} · ${Stages.name(st, h.bad).lowercase()}" + (off?.let { tr(" · в отпуске до ${app.wildling.domain.fmtDayShort(it)}", " · on holiday till ${app.wildling.domain.fmtDayShort(it)}") } ?: ""),
+            // a capped habit's run sits here, since its button counts the day
+            val run = if (h.capped) Engine.streak(h, d.marks, d.today).takeIf { it > 0 }?.let { tr(" · ${days(it)} без перебора", " · ${days(it)} within the limit") } ?: "" else ""
+            Text("${h.name} · ${Stages.name(st, h.bad).lowercase()}" + run + (off?.let { tr(" · в отпуске до ${app.wildling.domain.fmtDayShort(it)}", " · on holiday till ${app.wildling.domain.fmtDayShort(it)}") } ?: ""),
                 style = T.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // a good habit's bar is its week, like the number beside it (#5); a bad one's, the way to its next step
             val bar = when {
@@ -185,7 +188,20 @@ private fun HabitRow(h: Habit, d: Data, nav: Nav, onSlip: () -> Unit, onLog: () 
             }
             Meter(bar.coerceIn(0f, 1f), Modifier.padding(top = 6.dp), color = edge, h = 4.dp)
         }
-        if (h.bad) {
+        if (h.capped) {
+            // a habit kept within a limit: today's count in a ring that turns yellow at the limit and red past it
+            val n = Engine.amount(h, d.marks, d.today)
+            val light = Cap.light(h, d.marks, d.today)
+            val col = lightColor(light)
+            Column(Modifier.padding(end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(42.dp).clip(CircleShape).background(if (light == Cap.Light.CALM) Color.Transparent else col).border(2.dp, if (n > 0) col else C.line, CircleShape)
+                    .clickable(onClick = onLog), contentAlignment = Alignment.Center) {
+                    if (n > 0) Text(fmt(n), style = T.smallB.copy(color = if (light == Cap.Light.CALM) C.ink else Color.White), maxLines = 1)
+                    else Text("+", style = T.h3.copy(color = C.mute))
+                }
+                Text(Cap.short(h, d.marks, d.today), style = T.tiny.copy(color = if (light == Cap.Light.CALM) C.mute else col), modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+            }
+        } else if (h.bad) {
             Column(Modifier.padding(end = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val n = Engine.streak(h, d.marks, d.today)
                 Text("$n", style = T.num.copy(color = if (d.slipped(h)) C.bad else C.acc))
@@ -263,6 +279,7 @@ fun echo(d: Data): Pair<String, String>? {
 /** A counted habit: how much was done on [day] (today by default), put in by steps or typed. */
 @Composable
 fun AmountSheet(h: Habit, d: Data, day: Long = d.today, onDone: () -> Unit) {
+    if (h.capped) { CapSheet(h, d, day, onDone); return }
     val c = LocalContext.current.container
     val was = Engine.amount(h, d.marks, day)
     var text by remember { mutableStateOf(if (was > 0) "$was" else "") }
@@ -295,6 +312,60 @@ fun AmountSheet(h: Habit, d: Data, day: Long = d.today, onDone: () -> Unit) {
                 if (n > before && done) say(tr("${h.name} подходит ближе", "${h.name} comes closer"))
             }
             onDone()
+        }
+    }
+}
+
+/** Within the limit, at it, past it: the colours of a capped habit's day. */
+fun lightColor(l: Cap.Light) = when (l) { Cap.Light.CALM -> C.acc; Cap.Light.LAST -> C.gold; Cap.Light.OVER -> C.bad }
+
+/**
+ * A habit kept within a limit: one time more on [day], said beforehand what it would mean – calm, the last one allowed,
+ * or past the limit – and one taken back if it was put in by mistake.
+ */
+@Composable
+private fun CapSheet(h: Habit, d: Data, day: Long, onDone: () -> Unit) {
+    val c = LocalContext.current.container
+    val was = Engine.amount(h, d.marks, day)
+    val next = Cap.withTotal(h, d.marks, day, was + 1)
+    val light = Cap.light(h, next, day)
+    val col = lightColor(light)
+    Sheet(onDone) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Creature(h.kind, 0, 90.dp)
+            Column(Modifier.padding(start = 10.dp, bottom = 10.dp)) {
+                Text(h.label(), style = T.h2)
+                Text(tr("Не больше: ", "No more than: ") + Cap.label(h) + (if (h.unit.isNotBlank()) " · ${h.unit}" else ""), style = T.small)
+            }
+        }
+        Text((if (day == d.today) "" else app.wildling.domain.fmtDayShort(day) + ": ") + Cap.line(h, d.marks, day, d.today).replaceFirstChar { it.uppercase() },
+            style = T.bodyB, modifier = Modifier.padding(top = 12.dp))
+        val dayFull = h.capDay > 0 && was + 1 == h.capDay
+        val text = when (light) {
+            Cap.Light.CALM -> tr("Можно спокойно. После этого останется ещё ${Cap.left(h, next, day)}.", "That's fine. ${Cap.left(h, next, day)} more left after this.")
+            Cap.Light.LAST -> if (dayFull) tr("Это последний раз на сегодня – дальше уже сверх лимита.", "That's the last one today – past it is over the limit.")
+                else tr("Это последний раз на этой неделе – дальше уже сверх лимита.", "That's the last one this week – past it is over the limit.")
+            Cap.Light.OVER -> when {
+                d.slipped(h, day) -> tr("День уже сверх лимита. Записать всё равно стоит – честный счёт помогает.", "The day is over the limit already. Still worth putting in – an honest count helps.")
+                app.wildling.domain.Plan.freeLeft(h, d.marks, day) > 0 -> tr("Это сверх лимита, но в пределах разрешённого в месяц: ${h.name} не отступит.", "That's over the limit, but within the month's allowance: ${h.name} won't step back.")
+                else -> tr("Это уже сверх лимита: ${h.name} отступит на шаг. Не обнуление – просто шаг назад.", "That's over the limit: ${h.name} steps back a little. Not a reset, just a step.")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = .14f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(14.dp).clip(CircleShape).background(col))
+            Text(text, style = T.small.copy(color = C.ink), modifier = Modifier.padding(start = 10.dp))
+        }
+        Btn("+1" + (if (h.unit.isNotBlank()) " · ${h.unit}" else ""), Modifier.fillMaxWidth().padding(top = 14.dp), color = col) {
+            c.write {
+                tally(h, day, was + 1)
+                say(when (light) { Cap.Light.CALM -> tr("Отмечено. Всё в рамках", "Put in. All within the limit"); Cap.Light.LAST -> tr("Отмечено. Это был последний", "Put in. That was the last one")
+                    Cap.Light.OVER -> tr("Отмечено. Завтра – новый день", "Put in. Tomorrow is a new day") })
+            }
+            onDone()
+        }
+        if (was > 0) {
+            Spacer(Modifier.height(8.dp))
+            Ghost(tr("Убрать один раз", "Take one back"), Modifier.fillMaxWidth()) { c.write { tally(h, day, was - 1); say(tr("Отметка снята", "Mark removed")) }; onDone() }
         }
     }
 }

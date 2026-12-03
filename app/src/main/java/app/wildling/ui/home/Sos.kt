@@ -167,6 +167,7 @@ fun SosPage(habitId: Long, d: Data, nav: Nav) {
                 c.write {
                     urge(u)
                     say(if (held) tr("+${Engine.PER_HELD} шишки. ${h.name} теперь спокойнее", "+${Engine.PER_HELD} pinecones. ${h.name} is calmer")
+                        else if (h.capped) tr("Бывает. Записали ещё один раз", "It happens. One more time put in")
                         else tr("Бывает. Это шаг назад, а не обнуление", "It happens. A step back, not a reset"))
                 }
                 nav.pop()

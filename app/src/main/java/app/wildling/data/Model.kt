@@ -43,9 +43,14 @@ data class Habit(
     @ColumnInfo(defaultValue = "0") val perMonth: Int = 0,
     /** A bad habit's slips allowed a month (#13): they cost nothing and keep the run going. */
     @ColumnInfo(defaultValue = "0") val allowed: Int = 0,
+    /** A bad habit kept within a limit rather than given up: no more than so much a day and/or a week (0 = no such limit). */
+    @ColumnInfo(defaultValue = "0") val capDay: Int = 0,
+    @ColumnInfo(defaultValue = "0") val capWeek: Int = 0,
 ) {
     /** Counted in amounts rather than ticked. */
     val counts get() = !bad && goal > 0
+    /** A bad habit with a limit: each time is put in, and only going past the limit is a slip. */
+    val capped get() = bad && (capDay > 0 || capWeek > 0)
 }
 
 /** A day of a habit: a slip of a bad one, or a good one done. */
@@ -56,7 +61,7 @@ data class Mark(
     val day: Long,
     val kind: Int,               // SLIP, DONE, LOG or REST
     val at: Long = System.currentTimeMillis(),
-    /** A LOG: how much of a counted habit was done that day, in all. */
+    /** A LOG: how much of a counted habit was done that day, in all (or of a capped bad one, how many times). */
     @ColumnInfo(defaultValue = "0") val amount: Int = 0,
 ) { companion object { const val SLIP = 1; const val DONE = 2; const val LOG = 3; const val REST = 4 } }
 
@@ -121,8 +126,8 @@ interface Wild {
     @Insert suspend fun insertNotes(l: List<Note>)
 }
 
-@Database(entities = [Habit::class, Mark::class, Urge::class, Note::class], version = 3, exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
+@Database(entities = [Habit::class, Mark::class, Urge::class, Note::class], version = 4, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Wild
 

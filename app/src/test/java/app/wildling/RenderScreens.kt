@@ -54,12 +54,17 @@ class RenderScreens {
         runBlocking { DemoSeed.seedIfEmpty(c) }
         // the plans of 1.5 (#13, #14): two slips a month allowed for the first beast, the last creature once in three days
         runBlocking { val l = c.dao.habitList(); c.dao.update(l.first { it.bad }.copy(allowed = 2)); c.dao.update(l.last { !it.bad && !it.counts }.copy(every = 3)) }
+        // within a limit (1.6): two sweets a day and ten a week, some days just at it and one past it
+        runBlocking {
+            val sw = c.dao.habitList().first { it.kind == "toffee" }.copy(capDay = 2, capWeek = 10, unit = "конфет"); c.dao.update(sw)
+            listOf(1, 2, 0, 1, 3, 2, 1, 1, 2).forEachIndexed { i, n -> c.tally(sw, c.clock() - 8 + i, n) }
+        }
         runBlocking { c.settings.update { it.copy(seen = it.seen + listOf("i.journal", "i.beasts", "i.stats", "i.habit", "i.shop")) } }
         Money.set(runBlocking { c.settings.now().currency })
         val h = runBlocking { c.dao.habitList() }
         val shots = listOf(
             "1-home" to (0 to null), "2-journal" to (1 to null), "3-beasts" to (2 to null), "4-stats" to (3 to null),
-            "5-habit" to (0 to "habit:${h[0].id}"), "5b-good" to (0 to "habit:${h[3].id}"), "6-sos" to (0 to "sos"), "7-note" to (1 to "note"),
+            "5-habit" to (0 to "habit:${h[0].id}"), "5b-good" to (0 to "habit:${h[3].id}"), "5c-capped" to (0 to "habit:${h.first { it.kind == "toffee" }.id}"), "6-sos" to (0 to "sos"), "7-note" to (1 to "note"),
             "8-map" to (1 to "map"), "9-shop" to (0 to "shop"), "10-new" to (0 to "new"), "11-kind" to (2 to "kind:wisp"), "12-settings" to (0 to "settings"),
             "13-letter" to (0 to "letter"),
         )

@@ -18,6 +18,7 @@ Every bad habit is a wild beast from the thicket. It comes for its due, you don'
 
 - **48 invented creatures.** 12 wild and 12 shy ones for ready habits – smoking, alcohol, sweets, scrolling in bed, walks, water, reading, bed on time and more. 11 more of each for habits you name yourself, and 4 rare guests.
 - **The yard and the house.** Creatures stand where trust has brought them: in the thicket, at the forest edge, by the fence, on the porch. The house, cut open, has a kitchen, a living room with a hearth, a bedroom and an attic. Clouds drift by day; windows glow at night.
+- **Quit it or keep it within a limit.** A bad habit needn't be given up altogether: no more than 1 cup of coffee a day, no more than 2 sweets a day and 10 a week. Put in each time: the last one allowed lights a yellow lamp, and going past it is a slip.
 - **«It came».** When it pulls, tap the lantern: the beast comes to the window and you wait out the wave together. Four minutes, breathing, simple things to do, your own reason and a letter you wrote yourself on a good day.
 - **The journal trail.** A few words a day and the weather inside instead of emoji. Each page remembers its day on the way; milestones like «A week» and «A month» stand right on the trail.
 - **The map of hard days.** From the gate of day one to the lodge on the hill a year on: what usually happens on day three, after a week, after a month. Places you haven't reached yet stay grey.

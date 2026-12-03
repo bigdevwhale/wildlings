@@ -223,7 +223,14 @@ fun HabitPage(id: Long, d: Data, nav: Nav) {
         if (h.bad) {
             val clean = Engine.cleanDays(h, d.marks, d.today)
             val urges = d.urges.filter { it.habitId == h.id }
-            app.wildling.ui.components.PixTiles(listOf(
+            if (h.capped) app.wildling.ui.components.PixTiles(listOfNotNull(
+                Triple(days(Engine.streak(h, d.marks, d.today)), tr("без перебора", "within the limit"), "star"),
+                h.capDay.takeIf { it > 0 }?.let { Triple("${Engine.amount(h, d.marks, d.today)}/$it", tr("${h.unit} сегодня".trim(), "${h.unit} today".trim()), "sign") },
+                h.capWeek.takeIf { it > 0 }?.let { Triple("${app.wildling.domain.Cap.weekSoFar(h, d.marks, d.today)}/$it", tr("${h.unit} за неделю".trim(), "${h.unit} this week".trim()), "seeds") },
+                Triple(days(Engine.longest(h, d.marks, d.today)), tr("самая долгая серия", "longest run"), "candle"),
+                Triple("${urges.count { it.held }}/${urges.size}", tr("тяг выдержано", "cravings held"), "hourglass"),
+            ).take(4))
+            else app.wildling.ui.components.PixTiles(listOf(
                 Triple(days(Engine.streak(h, d.marks, d.today)), tr("без срыва", "clean now"), "star"),
                 Triple(days(Engine.longest(h, d.marks, d.today)), tr("самая долгая серия", "longest run"), "candle"),
                 Triple(if (h.cost > 0) money(h.cost * clean) else fmt(clean), if (h.cost > 0) tr("не потрачено", "not spent") else tr("чистых дней всего", "clean days in all"), "seeds"),
@@ -241,6 +248,8 @@ fun HabitPage(id: Long, d: Data, nav: Nav) {
                 Triple(app.wildling.domain.fmtDayShort(h.since), tr("начало", "started"), "sign"),
             ))
         }
+        if (h.capped) Text(tr("Не больше: ", "No more than: ") + app.wildling.domain.Cap.label(h) + tr(". Перебор – это срыв, всё что в рамках – спокойно.", ". Going past it is a slip; within it, all is calm."),
+            style = T.small, modifier = Modifier.padding(top = 6.dp))
         if (h.bad) app.wildling.domain.Plan.freeLine(h, d.marks, d.today)?.let { Text(tr("Разрешено ${h.allowed} в месяц · ", "${h.allowed} a month allowed · ") + it, style = T.small, modifier = Modifier.padding(top = 6.dp)) }
         Section(tr("Две недели", "Two weeks"))
         Fortnight(h, d) { logDay = it }
@@ -321,20 +330,23 @@ private fun Fortnight(h: Habit, d: Data, onLog: (Long) -> Unit) {
                 span.forEach { day ->
                     val before = day < h.since || day > d.today
                     val on = if (h.bad) d.slipped(h, day) else d.done(h, day)
-                    val col = when { before -> C.track; h.bad && on -> C.bad; h.bad -> C.acc; on -> C.gold; else -> C.track }
+                    // a capped habit's day just at its limit shows yellow
+                    val last = h.capped && !before && !on && app.wildling.domain.Cap.light(h, d.marks, day) == app.wildling.domain.Cap.Light.LAST
+                    val col = when { before -> C.track; h.bad && on -> C.bad; last -> C.gold; h.bad -> C.acc; on -> C.gold; else -> C.track }
                     Column(Modifier.weight(1f).aspectRatio(.8f).clip(RoundedCornerShape(10.dp)).background(col.copy(alpha = if (before) .5f else if (on || h.bad) .85f else 1f))
-                        .clickable(enabled = !before) { if (h.counts) onLog(day) else c.write { if (h.bad) { if (on) unslip(h, day) else slip(h, day) } else toggleDone(h, day) } },
+                        .clickable(enabled = !before) { if (h.counts || h.capped) onLog(day) else c.write { if (h.bad) { if (on) unslip(h, day) else slip(h, day) } else toggleDone(h, day) } },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Text(dayShort((java.time.LocalDate.ofEpochDay(day).dayOfWeek.value - 1)), style = T.tiny.copy(color = if (before || (!h.bad && !on)) C.mute else Color.White))
                         Text("${java.time.LocalDate.ofEpochDay(day).dayOfMonth}", style = T.smallB.copy(color = if (before || (!h.bad && !on)) C.mute else Color.White))
-                        if (h.counts && !before) Engine.amount(h, d.marks, day).takeIf { it > 0 }?.let { a ->
-                            Text(fmt(a), style = T.tiny.copy(color = if (on) Color.White else C.gold), maxLines = 1)
+                        if ((h.counts || h.capped) && !before) Engine.amount(h, d.marks, day).takeIf { it > 0 }?.let { a ->
+                            Text(fmt(a), style = T.tiny.copy(color = if (on || h.bad) Color.White else C.gold), maxLines = 1)
                         }
                     }
                 }
             }
         }
-        Text(if (h.bad) tr("Зелёный – без зверя, красный – было. Нажми на день, чтобы поправить.", "Green – clean, red – it happened. Tap a day to fix it.")
+        Text(if (h.capped) tr("Зелёный – в рамках, жёлтый – ровно по лимиту, красный – сверх. Нажми на день, чтобы поправить.", "Green – within, yellow – just at the limit, red – past it. Tap a day to fix it.")
+            else if (h.bad) tr("Зелёный – без зверя, красный – было. Нажми на день, чтобы поправить.", "Green – clean, red – it happened. Tap a day to fix it.")
             else if (h.counts) tr("Нажми на день, чтобы вписать, сколько было.", "Tap a day to put in how much.")
             else tr("Нажми на день, чтобы отметить, что привычка была.", "Tap a day to mark the habit done."), style = T.tiny, modifier = Modifier.padding(top = 6.dp))
     }

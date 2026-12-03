@@ -2,6 +2,7 @@ package app.wildling
 
 import app.wildling.data.Habit
 import app.wildling.data.Mark
+import app.wildling.domain.Cap
 import app.wildling.domain.Engine
 import app.wildling.domain.Mode
 import app.wildling.domain.Plan
@@ -61,5 +62,25 @@ class PlanTest {
         assertEquals(1L, Engine.streak(h, three, first + 10))
         val strict = h.copy(allowed = 0)
         assertTrue(Engine.trust(h, two, emptyList(), first + 10).points > Engine.trust(strict, two, emptyList(), first + 10).points)
+    }
+
+    /** No more than 2 sweets a day and 10 a week: the second lights the lamp, the third is a slip, and so is the day that takes the week past ten. */
+    @Test fun withinALimit() {
+        val h = Habit(id = 5, kind = "x", bad = true, title = "", name = "", since = monday - 14, capDay = 2, capWeek = 10)
+        assertTrue(h.capped)
+        fun log(vararg a: Pair<Long, Int>) = a.map { (d, n) -> Mark(habitId = 5, day = d, kind = Mark.LOG, amount = n) }
+        assertEquals(Cap.Light.CALM, Cap.light(h, log(monday to 1), monday))
+        assertEquals(Cap.Light.LAST, Cap.light(h, log(monday to 2), monday))
+        assertEquals(Cap.Light.OVER, Cap.light(h, log(monday to 3), monday))
+        assertEquals(1, Cap.left(h, log(monday to 1), monday))
+        // 2 a day for five days is ten: Friday is the last, Saturday's one is past the week
+        val week = log(*(0L..4L).map { monday + it to 2 }.toTypedArray(), monday + 5 to 1)
+        assertEquals(setOf(monday + 5), Cap.overDays(h, week, monday))
+        assertEquals(Cap.Light.LAST, Cap.light(h, week, monday + 4))
+        assertEquals(0, Cap.left(h, week, monday + 4))
+        // the days past the limit are the slips; the rest are clean days of the run
+        val slips = Cap.overDays(h, week, monday).map { Mark(habitId = 5, day = it, kind = Mark.SLIP) }
+        assertEquals(1L, Engine.streak(h, week + slips, monday + 7))
+        assertEquals(Cap.Light.CALM, Cap.light(h, week, monday + 7))
     }
 }

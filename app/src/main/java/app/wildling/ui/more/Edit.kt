@@ -97,9 +97,13 @@ class Draft(h: Habit?, bad0: Boolean, kind0: String, today: Long, val taken: Set
     var perMonth by mutableIntStateOf(h?.perMonth?.takeIf { it > 0 } ?: 8)
     /** A bad habit: slips allowed a month (#13). */
     var allowed by mutableIntStateOf(h?.allowed ?: 0)
+    /** A bad habit kept within a limit rather than given up: no more than so much a day and/or a week. */
+    var capped by mutableStateOf(h?.capped ?: false)
+    var capDay by mutableIntStateOf(h?.takeIf { it.capped }?.capDay ?: 2)
+    var capWeek by mutableIntStateOf(h?.takeIf { it.capped }?.capWeek ?: 0)
     val own get() = Kinds.of(kind).own
-    /** A counted habit needs its amount; set weekdays need at least one. */
-    val goalOk get() = bad || ((!counts || (goal.toIntOrNull() ?: 0) > 0) && (mode != app.wildling.domain.Mode.DAYS || (counts && weekly) || days and 0x7F != 0))
+    /** A counted habit needs its amount; set weekdays need at least one; a limit needs a number. */
+    val goalOk get() = if (bad) !capped || capDay > 0 || capWeek > 0 else ((!counts || (goal.toIntOrNull() ?: 0) > 0) && (mode != app.wildling.domain.Mode.DAYS || (counts && weekly) || days and 0x7F != 0))
     /** The plan other than days a week, when one is chosen. */
     val planned get() = !bad && !(counts && weekly)
 }
@@ -107,11 +111,12 @@ class Draft(h: Habit?, bad0: Boolean, kind0: String, today: Long, val taken: Set
 fun Draft.toHabit(old: Habit?, today: Long, fallbackName: String) = (old ?: Habit(kind = kind, bad = bad, title = "", name = "", since = today)).copy(
     kind = kind, bad = bad, title = title.trim(), name = name.trim().ifEmpty { fallbackName }, since = today - ago,
     cost = if (bad) parseMoney(cost) ?: 0 else 0, minutes = if (bad) minutes.toIntOrNull() ?: 0 else 0, perWeek = if (!bad && counts && weekly) 7 else perWeek, why = why.trim(),
-    goal = if (!bad && counts) goal.toIntOrNull() ?: 0 else 0, unit = if (!bad && counts) unit.trim() else "", weekly = !bad && counts && weekly,
+    goal = if (!bad && counts) goal.toIntOrNull() ?: 0 else 0, unit = if ((!bad && counts) || (bad && capped)) unit.trim() else "", weekly = !bad && counts && weekly,
     days = if (planned && mode == app.wildling.domain.Mode.DAYS) days and 0x7F else 0,
     every = if (planned && mode == app.wildling.domain.Mode.EVERY) every else 0,
     perMonth = if (planned && mode == app.wildling.domain.Mode.MONTH) perMonth else 0,
-    allowed = if (bad) allowed else 0)
+    allowed = if (bad) allowed else 0,
+    capDay = if (bad && capped) capDay else 0, capWeek = if (bad && capped) capWeek else 0)
 
 private enum class Step { TYPE, CREATURE, NAMES, WHEN, WHY }
 
@@ -250,9 +255,25 @@ private fun ColumnScope.NamesStep(f: Draft, pickName: (String) -> String, extra:
 
 @Composable
 private fun ColumnScope.WhenStep(f: Draft, today: Long) {
-    if (f.bad) {
-        StepTitle(tr("С какого дня без неё?", "Clean since when?"), tr("Если уже держишься – отметь, с какого дня. Зверь сразу встанет ближе.", "If you're already holding on, pick the day. The beast starts closer."))
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (f.bad) Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        // quite without it, or within a limit: a cup of coffee a day, two sweets a day and ten a week
+        StepTitle(tr("Совсем или в меру?", "Quit or keep within a limit?"))
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(tr("Бросить совсем", "Quit it"), !f.capped) { f.capped = false }
+            Chip(tr("Не больше…", "No more than…"), f.capped) { f.capped = true }
+        }
+        if (f.capped) {
+            CapRow(tr("В день", "A day"), f.capDay, 99) { f.capDay = it }
+            CapRow(tr("В неделю", "A week"), f.capWeek, 999) { f.capWeek = it }
+            Field(f.unit, { f.unit = it.take(24) }, tr("чего: чашек, конфет, сигарет", "of what: cups, sweets, cigarettes"), Modifier.fillMaxWidth().padding(top = 8.dp))
+            Text(if (!f.goalOk) tr("Задай хотя бы один лимит – в день или в неделю.", "Set at least one limit – a day or a week.")
+                else tr("Отмечай каждый раз. Пока в рамках – зверь спокоен, на последнем загорится жёлтый огонёк, а перебор будет срывом.",
+                    "Put in each time. Within the limit the beast stays calm, the last one lights a yellow lamp, and going past it is a slip."),
+                style = T.tiny.copy(color = if (f.goalOk) C.mute else C.bad), modifier = Modifier.padding(top = 6.dp))
+        }
+        Text(if (f.capped) tr("С какого дня в рамках?", "Within the limit since when?") else tr("С какого дня без неё?", "Clean since when?"), style = T.bodyB, modifier = Modifier.padding(top = 18.dp))
+        Text(tr("Если уже держишься – отметь, с какого дня. Зверь сразу встанет ближе.", "If you're already holding on, pick the day. The beast starts closer."), style = T.tiny)
+        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0 to tr("Сегодня", "Today"), 1 to tr("Вчера", "Yesterday"), 7 to tr("Неделю", "A week"), 30 to tr("Месяц", "A month")).forEach { (n, l) -> Chip(l, f.ago == n) { f.ago = n } }
         }
         Row(Modifier.fillMaxWidth().padding(top = 18.dp).card().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -349,6 +370,17 @@ private fun ColumnScope.WhenStep(f: Draft, today: Long) {
             Creature(f.kind, 0, 90.dp)
             Text(tr("Сначала он будет только выглядывать из травы.", "At first it will only peek out of the grass."), style = T.small, modifier = Modifier.padding(start = 10.dp, bottom = 16.dp))
         }
+    }
+}
+
+/** One limit of a capped habit: a name and a number to step, nought being none. */
+@Composable
+private fun CapRow(label: String, v: Int, max: Int, set: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).card().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = T.bodyB, modifier = Modifier.weight(1f))
+        Ghost("−", small = true) { set((v - 1).coerceAtLeast(0)) }
+        Text(if (v == 0) tr("нет", "none") else "$v", style = T.h3, textAlign = TextAlign.Center, modifier = Modifier.width(64.dp))
+        Ghost("+", small = true) { set((v + 1).coerceAtMost(max)) }
     }
 }
 
