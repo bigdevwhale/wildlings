@@ -115,7 +115,7 @@ fun Draft.toHabit(old: Habit?, today: Long, fallbackName: String) = (old ?: Habi
     days = if (planned && mode == app.wildling.domain.Mode.DAYS) days and 0x7F else 0,
     every = if (planned && mode == app.wildling.domain.Mode.EVERY) every else 0,
     perMonth = if (planned && mode == app.wildling.domain.Mode.MONTH) perMonth else 0,
-    allowed = if (bad) allowed else 0,
+    allowed = if (bad && !capped) allowed else 0,
     capDay = if (bad && capped) capDay else 0, capWeek = if (bad && capped) capWeek else 0)
 
 private enum class Step { TYPE, CREATURE, NAMES, WHEN, WHY }
@@ -289,7 +289,9 @@ private fun ColumnScope.WhenStep(f: Draft, today: Long) {
             Creature(f.kind, app.wildling.ui.art.frameOf(st), 90.dp, look = if (st == 0) Look.SHADOW else if (st == 1) Look.DIM else Look.FULL)
             Text(tr("Начнёт отсюда: ", "Starts here: ") + app.wildling.domain.Stages.name(st, true).lowercase(), style = T.smallB, modifier = Modifier.padding(start = 10.dp, bottom = 16.dp))
         }
-        // a few slips a month allowed (#13): a fries day now and then that neither costs nor breaks the run
+        // a few slips a month allowed (#13): a fries day now and then that neither costs nor breaks the run.
+        // A habit kept within a limit has its allowance in the limit already, so it doesn't ask (#16).
+        if (!f.capped) {
         Text(tr("Можно иногда?", "Now and then allowed?"), style = T.bodyB, modifier = Modifier.padding(top = 10.dp))
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0, 1, 2, 3, 4).forEach { n -> Chip(if (n == 0) tr("Нет", "No") else "$n", f.allowed == n) { f.allowed = n } }
@@ -297,6 +299,7 @@ private fun ColumnScope.WhenStep(f: Draft, today: Long) {
         Text(if (f.allowed == 0) tr("Каждый срыв отодвигает зверя.", "Every slip moves the beast back.")
             else tr("${f.allowed} ${app.wildling.domain.plural(f.allowed.toLong(), "раз", "раза", "раз")} в месяц можно без потерь: зверь не отступит, серия не прервётся.",
                 "${f.allowed} a month with no loss: the beast won't step back, the run goes on."), style = T.tiny, modifier = Modifier.padding(top = 4.dp))
+        }
     } else Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         StepTitle(tr("Как отмечать?", "How to keep track?"), tr("Пугливому зверьку важна не идеальность, а регулярность. Лучше честные три, чем недостижимые семь.",
             "A shy creature cares about rhythm, not perfection. An honest three beats an impossible seven."))

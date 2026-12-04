@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -203,11 +204,17 @@ class WildlingApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
         Lang.ru = resources.configuration.locales[0].language == "ru"
         container = AppContainer(this)
         container.scope.launch { Money.set(container.settings.now().currency) }
+        // the widget follows every change to the habits and their days (#15)
+        container.scope.launch {
+            kotlinx.coroutines.flow.combine(container.dao.habits(), container.dao.marks()) { _, _ -> Unit }
+                .debounce(400).collect { app.wildling.notify.LodgeWidget.refresh(this@WildlingApp) }
+        }
     }
 }
 

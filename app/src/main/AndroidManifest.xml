@@ -55,5 +55,16 @@
                 android:name="autoStoreLocales"
                 android:value="true" />
         </service>
+        <receiver
+            android:name=".notify.LodgeWidget"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lodge" />
+        </receiver>
     </application>
 </manifest>

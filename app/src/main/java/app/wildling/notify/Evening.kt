@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 class Evening(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
     override suspend fun doWork(): Result {
         val c = applicationContext.container
+        LodgeWidget.refresh(applicationContext)   // the widget turns over to a new day too
         val s = c.settings.now()
         if (!s.onboarded || s.evening < 0 || LocalDateTime.now().hour != s.evening) return Result.success()
         val t = today()

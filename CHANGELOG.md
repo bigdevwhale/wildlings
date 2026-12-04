@@ -6,6 +6,19 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.7.0] - 2026-12-04
+
+### Added
+- **A widget (#15):** «The lodge» on the home screen – today's habits with their creatures, how each one goes (days clean, the limit, the plan) and how many of the shy ones are lured today. A plain good habit is ticked with its heart right from the widget; a tap anywhere else opens the app. The shy ones come first, so even a small widget has its hearts.
+
+### Fixed
+- **No «now and then» for a limit (#16):** a habit kept within a limit no longer asks «Now and then allowed?» – the limit is its allowance already.
+
+<!-- tg
+Появился виджет «Сторожка»: привычки на сегодня и их звери, сердечко можно отметить прямо с главного экрана
+Для привычки «не больше…» убрана лишняя строка «Можно иногда?» – меру уже задаёт сам лимит
+-->
+
 ## [1.6.0] - 2026-12-03
 
 ### Added
