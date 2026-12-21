@@ -46,6 +46,8 @@ data class Habit(
     /** A bad habit kept within a limit rather than given up: no more than so much a day and/or a week (0 = no such limit). */
     @ColumnInfo(defaultValue = "0") val capDay: Int = 0,
     @ColumnInfo(defaultValue = "0") val capWeek: Int = 0,
+    /** A good habit's reminder (#17): the hour its creature knocks if it isn't done yet today, −1 none. */
+    @ColumnInfo(defaultValue = "-1") val remind: Int = -1,
 ) {
     /** Counted in amounts rather than ticked. */
     val counts get() = !bad && goal > 0
@@ -126,8 +128,8 @@ interface Wild {
     @Insert suspend fun insertNotes(l: List<Note>)
 }
 
-@Database(entities = [Habit::class, Mark::class, Urge::class, Note::class], version = 4, exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
+@Database(entities = [Habit::class, Mark::class, Urge::class, Note::class], version = 5, exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)])
 abstract class Db : RoomDatabase() {
     abstract fun dao(): Wild
 

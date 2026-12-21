@@ -26,6 +26,24 @@ object Plan {
         else -> Mode.WEEK
     }
 
+    /**
+     * Whether a good habit still waits for today, so its reminder may knock (#17): not done, not on holiday,
+     * a set day if it has set days, due if it runs by intervals, and its week's or month's plan not met yet.
+     */
+    fun waits(h: Habit, marks: List<Mark>, today: Long): Boolean {
+        if (h.bad || h.archived || today < h.since) return false
+        if (today in Engine.dones(h, marks) || today in Engine.rests(h, marks)) return false
+        if (h.counts) {
+            if (h.weekly) return Engine.amount(h, marks, weekStart(today), weekStart(today) + 6) < h.goal
+            if (Engine.amount(h, marks, today) >= h.goal) return false
+        }
+        return when (mode(h)) {
+            Mode.DAYS -> setDay(h, today)
+            Mode.EVERY -> nextDue(h, marks, today) <= today
+            else -> period(h, marks, today).let { (a, b) -> a < b }
+        }
+    }
+
     /** Monday is bit 0. */
     fun wd(day: Long) = LocalDate.ofEpochDay(day).dayOfWeek.value - 1
     fun setDay(h: Habit, day: Long) = (h.days shr wd(day)) and 1 == 1

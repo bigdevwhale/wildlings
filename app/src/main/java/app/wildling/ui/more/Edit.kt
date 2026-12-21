@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +102,8 @@ class Draft(h: Habit?, bad0: Boolean, kind0: String, today: Long, val taken: Set
     var capped by mutableStateOf(h?.capped ?: false)
     var capDay by mutableIntStateOf(h?.takeIf { it.capped }?.capDay ?: 2)
     var capWeek by mutableIntStateOf(h?.takeIf { it.capped }?.capWeek ?: 0)
+    /** A good habit's reminder hour (#17), −1 none. */
+    var remind by mutableIntStateOf(h?.remind ?: -1)
     val own get() = Kinds.of(kind).own
     /** A counted habit needs its amount; set weekdays need at least one; a limit needs a number. */
     val goalOk get() = if (bad) !capped || capDay > 0 || capWeek > 0 else ((!counts || (goal.toIntOrNull() ?: 0) > 0) && (mode != app.wildling.domain.Mode.DAYS || (counts && weekly) || days and 0x7F != 0))
@@ -116,7 +119,8 @@ fun Draft.toHabit(old: Habit?, today: Long, fallbackName: String) = (old ?: Habi
     every = if (planned && mode == app.wildling.domain.Mode.EVERY) every else 0,
     perMonth = if (planned && mode == app.wildling.domain.Mode.MONTH) perMonth else 0,
     allowed = if (bad && !capped) allowed else 0,
-    capDay = if (bad && capped) capDay else 0, capWeek = if (bad && capped) capWeek else 0)
+    capDay = if (bad && capped) capDay else 0, capWeek = if (bad && capped) capWeek else 0,
+    remind = if (bad) -1 else remind)
 
 private enum class Step { TYPE, CREATURE, NAMES, WHEN, WHY }
 
@@ -369,11 +373,34 @@ private fun ColumnScope.WhenStep(f: Draft, today: Long) {
         }
         if ((!f.counts || !f.weekly) && (!f.planned || f.mode == app.wildling.domain.Mode.WEEK)) Text(when (f.perWeek) { 7 -> tr("Каждый день", "Every day"); 1 -> tr("Раз в неделю", "Once a week"); else -> tr("${f.perWeek} ${app.wildling.domain.plural(f.perWeek.toLong(), "раз", "раза", "раз")} в неделю", "${f.perWeek} times a week") },
             style = T.h3, modifier = Modifier.padding(top = 16.dp))
+        RemindPick(f)
         Row(Modifier.fillMaxWidth().padding(top = 18.dp), verticalAlignment = Alignment.Bottom) {
             Creature(f.kind, 0, 90.dp)
             Text(tr("Сначала он будет только выглядывать из травы.", "At first it will only peek out of the grass."), style = T.small, modifier = Modifier.padding(start = 10.dp, bottom = 16.dp))
         }
     }
+}
+
+/** The hour a good habit's creature knocks if it isn't done yet (#17); picking one asks to be let to notify. */
+@Composable
+private fun RemindPick(f: Draft) {
+    val ctx = LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    Text(tr("Напоминать", "Remind me"), style = T.bodyB, modifier = Modifier.padding(top = 20.dp))
+    val hours = listOf(-1, 7, 8, 9, 10, 12, 14, 16, 18, 19, 20, 21, 22)
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        hours.forEach { hr ->
+            Chip(if (hr < 0) tr("Нет", "No") else "$hr:00", f.remind == hr, color = C.gold) {
+                f.remind = hr
+                if (hr >= 0 && android.os.Build.VERSION.SDK_INT >= 33 &&
+                    ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+    Text(if (f.remind < 0) tr("Выбери час – и зверёк постучится, если к этому времени привычка ещё не отмечена.", "Pick an hour and the creature knocks if the habit isn't ticked by then.")
+        else tr("Около ${f.remind}:00 зверёк постучится, если сегодня привычка ещё ждёт. Сделаешь раньше – промолчит.", "Around ${f.remind}:00 the creature knocks if the habit still waits today. Done sooner, it keeps quiet."),
+        style = T.tiny, modifier = Modifier.padding(top = 6.dp))
 }
 
 /** One limit of a capped habit: a name and a number to step, nought being none. */

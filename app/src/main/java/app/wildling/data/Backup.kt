@@ -24,7 +24,7 @@ class Backup(val habits: List<Habit>, val marks: List<Mark>, val urges: List<Urg
         put("habits", JSONArray(habits.map { h -> JSONObject().apply {
             put("id", h.id); put("kind", h.kind); put("bad", h.bad); put("title", h.title); put("name", h.name); put("since", h.since)
             put("cost", h.cost); put("minutes", h.minutes); put("perWeek", h.perWeek); put("days", h.days); put("every", h.every); put("perMonth", h.perMonth); put("allowed", h.allowed); put("capDay", h.capDay); put("capWeek", h.capWeek); put("why", h.why); put("order", h.order)
-            put("archived", h.archived); put("shiny", h.shiny); put("goal", h.goal); put("unit", h.unit); put("weekly", h.weekly) } }))
+            put("archived", h.archived); put("shiny", h.shiny); put("goal", h.goal); put("unit", h.unit); put("weekly", h.weekly); put("remind", h.remind) } }))
         put("marks", JSONArray(marks.map { m -> JSONObject().apply {
             put("habitId", m.habitId); put("day", m.day); put("kind", m.kind); put("at", m.at); put("amount", m.amount) } }))
         put("urges", JSONArray(urges.map { u -> JSONObject().apply {
@@ -53,7 +53,7 @@ class Backup(val habits: List<Habit>, val marks: List<Mark>, val urges: List<Urg
                         perWeek = o.optInt("perWeek", 7).coerceIn(1, 7), why = o.optString("why"), order = o.optInt("order"), archived = o.optBoolean("archived"),
                         shiny = o.optBoolean("shiny"), goal = o.optInt("goal").coerceAtLeast(0), unit = o.optString("unit"), weekly = o.optBoolean("weekly"),
                         days = o.optInt("days") and 0x7F, every = o.optInt("every").coerceIn(0, 365), perMonth = o.optInt("perMonth").coerceIn(0, 31), allowed = o.optInt("allowed").coerceIn(0, 31),
-                        capDay = o.optInt("capDay").coerceIn(0, 999), capWeek = o.optInt("capWeek").coerceIn(0, 9999))
+                        capDay = o.optInt("capDay").coerceIn(0, 999), capWeek = o.optInt("capWeek").coerceIn(0, 9999), remind = o.optInt("remind", -1).coerceIn(-1, 23))
                 }
                 val ids = habits.map { it.id }.toSet()
                 if (ids.size != habits.size || ids.any { it <= 0 }) throw BadBackup()

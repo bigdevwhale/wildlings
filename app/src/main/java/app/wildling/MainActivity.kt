@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
             Start.tab = intent.getIntExtra("tab", 0); Start.sub = intent.getIntExtra("sub", 0); Start.open = intent.getStringExtra("open")
         }
         Evening.schedule(this)
+        app.wildling.notify.Remind.schedule(this)
         setContent {
             val settings: Settings? by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             val sys = isSystemInDarkTheme()

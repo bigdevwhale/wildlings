@@ -83,4 +83,26 @@ class PlanTest {
         assertEquals(1L, Engine.streak(h, week + slips, monday + 7))
         assertEquals(Cap.Light.CALM, Cap.light(h, week, monday + 7))
     }
+
+    /** A reminder knocks only while the habit still waits today (#17). */
+    @Test fun remindWaits() {
+        val daily = Habit(id = 2, kind = "x", bad = false, title = "", name = "", since = monday - 30)
+        assertTrue(Plan.waits(daily, emptyList(), monday))
+        assertEquals(false, Plan.waits(daily, done(2, monday), monday))
+        assertEquals(false, Plan.waits(daily, listOf(Mark(habitId = 2, day = monday, kind = Mark.REST)), monday))
+        // set days: Monday and Wednesday only
+        val set = daily.copy(days = 0b101)
+        assertTrue(Plan.waits(set, emptyList(), monday))
+        assertEquals(false, Plan.waits(set, emptyList(), monday + 1))
+        // three days a week, three already done this week: quiet for the rest of it
+        val three = daily.copy(perWeek = 3)
+        assertEquals(false, Plan.waits(three, done(2, monday, monday + 1, monday + 2), monday + 3))
+        assertTrue(Plan.waits(three, done(2, monday), monday + 3))
+        // counted: 5 glasses a day, 3 so far
+        val glasses = daily.copy(goal = 5)
+        assertTrue(Plan.waits(glasses, listOf(Mark(habitId = 2, day = monday, kind = Mark.LOG, amount = 3)), monday))
+        assertEquals(false, Plan.waits(glasses, listOf(Mark(habitId = 2, day = monday, kind = Mark.LOG, amount = 5)), monday))
+        // a bad habit never knocks
+        assertEquals(false, Plan.waits(daily.copy(bad = true), emptyList(), monday))
+    }
 }

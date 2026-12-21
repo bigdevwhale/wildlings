@@ -6,6 +6,19 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.8.0] - 2026-12-21
+
+### Added
+- **A reminder for each habit (#17):** a good habit has «Remind me» with its own hour; around it the habit's creature knocks with a notification if the habit still waits today. Done, on holiday, not its day or the plan met – it keeps quiet. Once a day at most.
+
+### Fixed
+- **Notifications are asked for:** picking a reminder asks to be let to notify; before, the evening question could stay silent on Android 13 and later.
+
+<!-- tg
+У каждой хорошей привычки теперь своё напоминание: выберите час, и её зверёк постучится, если привычка ещё не отмечена
+Сделали раньше – промолчит. Одну привычку можно поставить на утро, другую на вечер
+-->
+
 ## [1.7.0] - 2026-12-04
 
 ### Added
